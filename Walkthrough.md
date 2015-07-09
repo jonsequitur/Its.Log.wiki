@@ -176,9 +176,9 @@ public class Person
 
 An important concept to understand early is that an Its.Log statement does not actually log anything.
 
-'What? A logging library that doesn't log? Then why bother?'
+"What? A logging library that doesn't log? Then why bother?"
 
-Its.Log separates the concerns of sending notifications that something should be logged from the concern of pushing the data to some store. It concentrates on how you instrument your code with logging statements and gives you a powerful separation of concerns so you can create effective centralized policies for how different situations are handled including the ability to dial up or down your logging requirements dynamically if necessary. It allows you to use your favorite logging library to handle serializing your data to disk or send it over the network. This will become clearer what this means with some examples so let's jump in.
+Its.Log separates the concern of sending notifications that something should be logged from the concern of pushing the data to a store. It concentrates on how you instrument your code with logging statements and gives you a powerful separation of concerns so you can create effective centralized policies for handling different situations including the ability to dial up or down your logging requirements dynamically if necessary. It allows you to use your favorite logging library to handle serializing your data to disk or sending it over the network. It will become clearer what this means with some examples so let's jump in.
 
 ```csharp
 // the simplest log statement looks like this
@@ -192,7 +192,7 @@ Log.EntryPosted += (sender, e) => { Console.WriteLine(e.LogEntry.ToLogString());
 // { Information: CallingType = [null] | CallingMethod =  | Subject = Playground.Movie | TimeStamp = 2015-07-09 15:49:05Z | Params = {  } }
 ```
 
-We will refer to this event handler as the "log policy." It is in the policy where you will configure your logging rules. The write statements are embedded with your logic and are technically instrumentation but it is still common to refer to these statements as "logging". Just keep in mind that this is not technically logging to disk even though that is typically the end result.
+We will refer to this event handler as the "log policy." It is in the policy where you configure your logging rules. The Write statements are embedded with your logic and are technically instrumentation but it is still common to refer to these statements as "logging". Just keep in mind that it is not technically logging to disk even though that is typically the end result.
 
 ```csharp
 // Compare the output of this with the next statement
@@ -204,6 +204,27 @@ Log.Write(() => Movie.StarWars);
 // { Information: CallingType = ItsLogDemo | CallingMethod = BasicLogging | Subject = Playground.Movie | TimeStamp = 2015-07-09 15:49:05Z | Params = {  } }
 ```
 
-Its.Log is optimized for performance and reflecting to determine the caller is both slow and unreliable in optimized builds. Using the lambda expression allows Its.Log to efficiently gather the caller information so you should prefer it to the first example.
+Its.Log is optimized for performance. Reflecting to determine the caller is both slow and unreliable in optimized builds. Using the lambda expression allows Its.Log to efficiently gather the caller information so you should prefer it to the first example.
+
+Notice that Log.Write accepts any type of object, not just strings. Inside the EntryPosted event, the event contains a member LogEntry which is an Its.Log type for all events logged via Log.Write (or other Logging methods). LogEntry contains all the members you see in the log output above: CallingType, CallingMethod, Subject, TimeStamp, Params. Subject refers to the object that was just logged. The default output for an object is its .ToString() method so subject above shows the default implementation of .NET's ToString() - i.e. namespace (Playground) and class (Movie).
+
+# Add formatting to types
+
+While you could modify output by overriding ToString(), Its.Log provides a simple decoupled way to format your logs without imposing any requirements on the logic. By adding formatters you can configure the output for each type independently:
+
+```csharp
+// often the log policy will live with the top-most app level code (like in Global.asax in a web application)
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// this code will normally live alongside the log policy
+Formatter<Movie>.RegisterForAllMembers();
+Formatter<Person>.RegisterForAllMembers();
+
+// whereas this line is embedded with your logic
+Log.Write(() => Movie.StarWars);
+// { Information: CallingType = ItsLogDemo | CallingMethod = AddFormatting | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | Stars = { { Person: Name = Carrie Fisher | DateOfBirth = 1956-10-21 00:00:00Z | Movies = [null] }, { Person: Name = Harrison Ford | DateOfBirth = 1942-07-13 00:00:00Z | Movies = [null] }, { Person: Name = Mark Hamill | DateOfBirth = 1951-09-25 00:00:00Z | Movies = [null] } } | Director = { Person: Name = George Lucas | DateOfBirth = 1944-05-14 00:00:00Z | Movies = [null] } | Year = 1977 | FullCast = { { Person: Name = Mark Hamill | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Harrison Ford | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Carrie Fisher | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Peter Cushing |  DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Alec Guinness | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Anthony Daniels | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Kenny Baker | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = Peter Mayhew | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person : Name = David Prowse | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] }, { Person: Name = James Earl Jones | DateOfBirth = 0001-01-01 00:00:00Z | Movies = [null] } ... (94 more) } } | TimeStamp = 2015-07-09 18:45:52Z | Params = {  } }
+```
+
+Notice how all the properties on the type are automatically reported on for each type logged now.
 
 More to follow...
