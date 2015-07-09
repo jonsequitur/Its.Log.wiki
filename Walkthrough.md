@@ -357,5 +357,45 @@ Log.Write(() => Person.GeorgeLucas);
 // { Information: CallingType = ItsLogDemo | CallingMethod = HandlingRecursionInLoggedObjects | Subject = { Person: Name = George Lucas | Movies = { { Movie: Title = Star Wars: Episode IV - A New Hope | Director = { Person: Name = George Lucas | Movies = { { Movie: Title = Star Wars: Episode IV - A New Hope | Director = { Person: Name = George Lucas | Movies = { Playground.Movie } } } } } } } } | TimeStamp = 2015-07-09 19:59:27Z | Params = {  } }
 ```
 
+## Is Log.Write all you've got to offer?
+
+Its.Log also has the ability to include contextual information in its logs and log boundaries around code quite easily.
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// limit the detail so its easier to see the results
+Formatter<LogEntry>.RegisterForMembers(
+    e => e.Message,
+    e => e.Subject,
+    e => e.ElapsedMilliseconds);
+
+var birthdays = new List<DateTime>();
+var test = "test";
+
+// the entrance is logged
+using (var activity = Log.Enter(() => new { birthdays, test }))
+// { Start: Subject = { birthdays = {  } | test = test } |  }
+{
+    birthdays.Add(Person.MarkHamill.DateOfBirth);
+    test = "test 2";
+
+    // standard write does not include context
+    Log.Write(() => new { value = "adding a birthday..." });
+    // { Information: Subject = { value = adding a birthday... } |  }
+
+    // but this one includes all the context data
+    activity.Trace(() => new { value = "adding a birthday..." });
+    // { Verbose: Subject = { birthdays = { 1951-09-25 00:00:00Z } | test = test 2 } | ElapsedMilliseconds = 9 }
+
+    birthdays.Add(Person.CarrieFisher.DateOfBirth);
+    test = "test 3";
+
+    // and the exit is logged
+}
+// { Stop: Subject = { birthdays = { 1951-09-25 00:00:00Z, 1956-10-21 00:00:00Z } | test = test 3 } | ElapsedMilliseconds = 12 }
+```
+
+Notice how the state of each object reference (birthdays and test) is correctly captured at the point in time of each log statement.
 
 More to follow...
