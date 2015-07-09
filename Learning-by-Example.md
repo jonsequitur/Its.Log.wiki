@@ -204,6 +204,6 @@ Log.Write(() => Movie.StarWars);
 // { Information: CallingType = ItsLogDemo | CallingMethod = BasicLogging | Subject = Playground.Movie | TimeStamp = 2015-07-09 15:49:05Z | Params = {  } }
 ```
 
-Its.Log is optimized for performance and reflecting to detect a stack trace is both slow and unreliable in optimized builds. Using the lambda expression allows Its.Log to efficiently gather the stack trace so you should prefer it to the first example.
+Its.Log is optimized for performance and reflecting to determine the caller is both slow and unreliable in optimized builds. Using the lambda expression allows Its.Log to efficiently gather the caller information so you should prefer it to the first example.
 
 More to follow...
