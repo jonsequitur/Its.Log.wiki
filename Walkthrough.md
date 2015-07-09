@@ -1,4 +1,5 @@
-# Before we get started...
+# Walkthrough
+## Before we get started...
 
 Here are a couple of very simple classes that we'll use through many of the examples to demonstrate the power and concepts of Its.Log. Feel free to skip and refer back if necessary as you learn from the examples.
 
@@ -172,7 +173,7 @@ public class Person
 }
 ``` 
 
-#Basic usage
+##Basic usage
 
 An important concept to understand early is that an Its.Log statement does not actually log anything.
 
@@ -208,7 +209,7 @@ Its.Log is optimized for performance. Reflecting to determine the caller is both
 
 Notice that Log.Write accepts any type of object, not just strings. Inside the EntryPosted event, the event contains a member LogEntry which is an Its.Log type for all events logged via Log.Write (or other Logging methods). LogEntry contains all the members you see in the log output above: CallingType, CallingMethod, Subject, TimeStamp, Params. Subject refers to the object that was just logged. The default output for an object is its .ToString() method so subject above shows the default implementation of .NET's ToString() - i.e. namespace (Playground) and class (Movie).
 
-# Add formatting to types
+## Add formatting to types
 
 While you could modify output by overriding ToString(), Its.Log provides a simple decoupled way to format your logs without imposing any requirements on the logic. By adding formatters you can configure the output for each type independently:
 
@@ -242,7 +243,7 @@ Log.Write(() => Movie.StarWars);
 // { Information: CallingType = ItsLogDemo | CallingMethod = BeingMorePreciseWithFormatting | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | Stars = { Carrie Fisher (born: 10/21/1956 12:00:00 AM), Harrison Ford (born: 7/13/1942 12:00:00 AM), Mark Hamill (born: 9/25/1951 12:00:00 AM) } } | TimeStamp = 2015-07-09 18:52:16Z | Params = {  } }
 ```
 
-# Exceptions are descriptive by default
+## Exceptions are descriptive by default
 
 No need to register a custom formatter when errors are involved. Even nested exceptions are expanded.
 
@@ -265,5 +266,44 @@ catch (Exception ex)
 ```
 
 Only the outer exception has a stack trace since it was the only one thrown from the code. Note that a unique exception id is generated for each exception thrown which can be useful when parsing logs to disambiguate one exception stack from another.
+
+## Simple .NET TraceListener log policy
+
+Here is a naive log policy configuration for a console app with notes on how this would be applied inside a web app.
+
+```csharp
+// Web app: global.asax Application_Start would initialize the trace listener and store a static reference
+using (var traceListener = new TextWriterTraceListener("MyApp.log"))
+{
+    Trace.Listeners.Add(traceListener);
+
+    // Should be first thing executed to ensure no log events are missed
+    Log.EntryPosted += (sender, e) =>
+    {
+        var logEntry = e.LogEntry;
+
+        if (logEntry.Subject is Exception)
+        {
+            Trace.TraceError(logEntry.ToLogString());
+        }
+        else
+        {
+            Trace.TraceInformation(logEntry.ToLogString());
+        }
+    };
+
+    // The rest of the app records its activity
+    Log.Write(() => "hello");
+    Log.Write(() => new Exception("oops"));
+} // Web app: Global.asax Application_End would dispose of the stored trace listener
+```
+
+One point of interest here is how the policy is using the type of the subject to make decisions. One can imagine a very rich set of rules governing how to respond to different types that are logged, logging to different places depending on context, using multiple loggers, etc. You could easily replace the .NET Trace Listener with NLog, log4net, or your favorite logging library here.
+
+## Where is Log.Error, Log.Warn, etc.?
+
+The trouble with writing these statements throughout your code is that you're coupling the core logic with how its information should be logged. This makes it very awkward to dial up or down your logging level based on policy or context. Since an Its.Log policy is just C# code, you can react to the environment and log messages differently or dial logging up or down dynamically. Its.Log protects you from this coupling, but you have the freedom to react in your log policy in any way you see fit including calling a Log.Error or Log.Warning in some other system.
+
+Its.Log also includes conventions that all exceptions are Errors by default. Some particularly problematic exceptions like OutOfMemoryException are Critical, handled exceptions are Warnings, other messages are Information, and some messages which may or may not get logged are Verbose (you'll see this a bit later). If you scan some of the prior output you'll notice it begins with Error for exceptions and Information for other messages. So chances are you can stick with the Its.Log conventions and never worry about log levels at all.
 
 More to follow...
