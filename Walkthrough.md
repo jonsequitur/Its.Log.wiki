@@ -321,11 +321,41 @@ Formatter<Person>.Register(p => string.Format("{0} (born: {1})", p.Name, p.DateO
 
 Formatter.ListExpansionLimit = 3;
 Log.Write(() => Movie.StarWars);
-// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | **FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM) ... _(101 more)_** } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
+// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM) ... (101 more) } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
 
 Formatter.ListExpansionLimit = 10;
 Log.Write(() => Movie.StarWars);
-// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | **FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM), Peter Cushing (born: 1/1/0001 12:00:00 AM), Alec Guinness (born: 1/1/0001 12:00:00 AM), Anthony Daniels (born: 1/1/0001 12:00:00 AM), Kenny Baker (born: 1/1/0001 12:00:00 AM), Peter Mayhew (born: 1/1/0001 12:00:00 AM), David Prowse (born: 1/1/0001 12:00:00 AM), James Earl Jones (born: 1/1/0001 12:00:00 AM) ... _(94 more)_** } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
+// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM), Peter Cushing (born: 1/1/0001 12:00:00 AM), Alec Guinness (born: 1/1/0001 12:00:00 AM), Anthony Daniels (born: 1/1/0001 12:00:00 AM), Kenny Baker (born: 1/1/0001 12:00:00 AM), Peter Mayhew (born: 1/1/0001 12:00:00 AM), David Prowse (born: 1/1/0001 12:00:00 AM), James Earl Jones (born: 1/1/0001 12:00:00 AM) ... (94 more) } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
 ```
+
+Take note of the FullCast member and how it ends as well "(101 more)" and "(94 more)"
+
+## What about recursive types?
+
+Glad you asked. Its.Log has a RecursionLimit and thus protects from infinite loops.
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// limit the detail so its easier to see the results
+Formatter<Movie>.RegisterForMembers(m => m.Title, m => m.Director);
+Formatter<Person>.RegisterForMembers(p => p.Name, p => p.Movies);
+
+// set up a recursive relationship that the above properties formatters will traverse
+Person.GeorgeLucas.Movies = new[] { Movie.StarWars };
+
+// default depth is 6 (objectLevel1.level2.level3.level4.level5.level6)
+Log.Write(() => Person.GeorgeLucas);
+// { Information: CallingType = ItsLogDemo | CallingMethod = HandlingRecursionInLoggedObjects | Subject = { Person: Name = George Lucas | Movies = { { Movie: Title = Star Wars: Episode IV - A New Hope | Director = { Person: Name = George Lucas | Movies = { Playground.Movie } } } } } | TimeStamp = 2015-07-09 19:59:27Z | Params = {  } }
+
+Formatter.RecursionLimit = 3;
+Log.Write(() => Person.GeorgeLucas);
+// { Information: CallingType = ItsLogDemo | CallingMethod = HandlingRecursionInLoggedObjects | Subject = { Person: Name = George Lucas | Movies = { Playground.Movie } } | TimeStamp = 2015-07-09 19:59:27Z | Params = {  } }
+
+Formatter.RecursionLimit = 10;
+Log.Write(() => Person.GeorgeLucas);
+// { Information: CallingType = ItsLogDemo | CallingMethod = HandlingRecursionInLoggedObjects | Subject = { Person: Name = George Lucas | Movies = { { Movie: Title = Star Wars: Episode IV - A New Hope | Director = { Person: Name = George Lucas | Movies = { { Movie: Title = Star Wars: Episode IV - A New Hope | Director = { Person: Name = George Lucas | Movies = { Playground.Movie } } } } } } } } | TimeStamp = 2015-07-09 19:59:27Z | Params = {  } }
+```
+
 
 More to follow...
