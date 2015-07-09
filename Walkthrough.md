@@ -241,4 +241,29 @@ Formatter<Person>.Register(p => string.Format("{0} (born: {1})", p.Name, p.DateO
 Log.Write(() => Movie.StarWars);
 // { Information: CallingType = ItsLogDemo | CallingMethod = BeingMorePreciseWithFormatting | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | Stars = { Carrie Fisher (born: 10/21/1956 12:00:00 AM), Harrison Ford (born: 7/13/1942 12:00:00 AM), Mark Hamill (born: 9/25/1951 12:00:00 AM) } } | TimeStamp = 2015-07-09 18:52:16Z | Params = {  } }
 ```
+
+# Exceptions are descriptive by default
+
+No need to register a custom formatter when errors are involved. Even nested exceptions are expanded.
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+var dataException = new DataException("oops!");
+dataException.Data["why?"] = "because";
+var outerException = new ReflectionTypeLoadException(new[] { typeof(ItsLogDemo) }, new[] { dataException });
+
+try
+{
+    throw outerException;
+}
+catch (Exception ex)
+{
+    Log.Write(() => ex);
+}
+// { Error: CallingType = ItsLogDemo | CallingMethod = ExceptionsAreDescriptiveByDefault | ExceptionId = 89e3aa8c-0426-4df5-8250-7647c35bf522 | Subject = { ReflectionTypeLoadException: Types = { ItsLogDemo } | LoaderExceptions = { { DataException: Message = oops! | Data = { [why?, because] } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146232032 } } | Message = Exception of type 'System.Reflection.ReflectionTypeLoadException' was thrown. | Data = {  } | InnerException = [null] | TargetSite = Void ExceptionsAreDescriptiveByDefault() | StackTrace =    at Playground.ItsLogDemo.ExceptionsAreDescriptiveByDefault() in c:\Source\Git\CoMetrics\Playground\Playground\ItsLog\ItsLogDemo.cs:line 97 | HelpLink = [null] | Source = Playground | HResult = -2146232830 } | TimeStamp = 2015-07-09 19:00:35Z | Params = {  } }
+```
+
+Only the outer exception has a stack trace since it was the only one thrown from the code. Note that a unique exception id is generated for each exception thrown which can be useful when parsing logs to disambiguate one exception stack from another.
+
 More to follow...
