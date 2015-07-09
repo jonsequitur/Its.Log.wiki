@@ -1,6 +1,6 @@
 # Before we get started...
 
-Here are a couple of very simple classes to represent your domain that we'll use through many of the examples to demonstrate the power and concepts of Its.Log. Feel free to skip and refer back if necessary as you learn from the examples.
+Here are a couple of very simple classes that we'll use through many of the examples to demonstrate the power and concepts of Its.Log. Feel free to skip and refer back if necessary as you learn from the examples.
 
 ```csharp
 
