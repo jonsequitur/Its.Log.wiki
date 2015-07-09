@@ -294,7 +294,9 @@ using (var traceListener = new TextWriterTraceListener("MyApp.log"))
 
     // The rest of the app records its activity
     Log.Write(() => "hello");
+    // In MyApp.log: Playground.exe Information: 0 : { Information: CallingType = ItsLogDemo | CallingMethod = ControllingHowDifferentTypesAreLogged | Message = hello | Subject = hello | TimeStamp = 2015-07-08 17:12:45Z | Params = {  } }
     Log.Write(() => new Exception("oops"));
+    // In MyApp.log: Playground.exe Error: 0 : { Error: CallingType = ItsLogDemo | CallingMethod = ControllingHowDifferentTypesAreLogged | ExceptionId = 2e60cb74-87ea-44ba-b90a-bb68c7db4347 | Subject = { Exception: Message = oops | Data = {  } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146233088 } | TimeStamp = 2015-07-08 17:12:45Z | Params = {  } }
 } // Web app: Global.asax Application_End would dispose of the stored trace listener
 ```
 
