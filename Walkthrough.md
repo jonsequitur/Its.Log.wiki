@@ -308,4 +308,24 @@ The trouble with writing these statements throughout your code is that you're co
 
 Its.Log also includes conventions that all exceptions are Errors by default. Some particularly problematic exceptions like OutOfMemoryException are Critical, handled exceptions are Warnings, other messages are Information, and some messages which may or may not get logged are Verbose (you'll see this a bit later). If you scan some of the prior output you'll notice it begins with Error for exceptions and Information for other messages. So chances are you can stick with the Its.Log conventions and never worry about log levels at all.
 
+## What happens when logging a long list?
+
+You can customize how many elements of a list that are included in the log via ListExpansionLimit:
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// limit the detail so its easier to see the results
+Formatter<Movie>.RegisterForMembers(m => m.Title, m => m.FullCast);
+Formatter<Person>.Register(p => string.Format("{0} (born: {1})", p.Name, p.DateOfBirth));
+
+Formatter.ListExpansionLimit = 3;
+Log.Write(() => Movie.StarWars);
+// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | **FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM) ... _(101 more)_** } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
+
+Formatter.ListExpansionLimit = 10;
+Log.Write(() => Movie.StarWars);
+// { Information: CallingType = ItsLogDemo | CallingMethod = ListExpansionLimits | Subject = { Movie: Title = Star Wars: Episode IV - A New Hope | **FullCast = { Mark Hamill (born: 1/1/0001 12:00:00 AM), Harrison Ford (born: 1/1/0001 12:00:00 AM), Carrie Fisher (born: 1/1/0001 12:00:00 AM), Peter Cushing (born: 1/1/0001 12:00:00 AM), Alec Guinness (born: 1/1/0001 12:00:00 AM), Anthony Daniels (born: 1/1/0001 12:00:00 AM), Kenny Baker (born: 1/1/0001 12:00:00 AM), Peter Mayhew (born: 1/1/0001 12:00:00 AM), David Prowse (born: 1/1/0001 12:00:00 AM), James Earl Jones (born: 1/1/0001 12:00:00 AM) ... _(94 more)_** } } | TimeStamp = 2015-07-09 19:51:59Z | Params = {  } }
+```
+
 More to follow...
