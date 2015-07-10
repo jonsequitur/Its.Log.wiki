@@ -398,4 +398,46 @@ using (var activity = Log.Enter(() => new { birthdays, test }))
 
 Notice how the state of each object reference (birthdays and test) is correctly captured at the point in time of each log statement.
 
+## What about conditional logging?
+
+Rather than placing lots of if/else statements around Log.Write calls, Log.Enter enables conditional logging by optionally requiring confirmation before committing log events:
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// limit the detail so its easier to see the results
+Formatter<LogEntry>.RegisterForMembers(
+    e => e.Message,
+    e => e.Subject,
+    e => e.ElapsedMilliseconds);
+
+var test = "test";
+// because this block requires confirmation...
+using (var activity = Log.Enter(() => new { test }, requireConfirm: true))
+{
+    test = "test 2";
+    activity.Trace("does this write?");
+    test = "test 3";
+
+    // ...and non is given...
+}
+// ...no logs are written at any of the usual points
+
+// this block receives a confirmation so all logs get written
+using (var activity = Log.Enter(() => new { test }, requireConfirm: true))
+// { Start: Subject = { test = test 3 } |  }
+{
+    test = "test 4";
+    activity.Trace("how about this?");
+    // { Verbose: Message = how about this? | Subject = { test = test 4 } | ElapsedMilliseconds = 13 }
+    test = "test 5";
+
+    // this confirmation could be inside a condition of some sort
+    // when a certain thing happens log all the details of this block
+    // otherwise when not confirmed then ignore logging the entire set of details
+    activity.Confirm();
+}
+//{ Stop: Subject = { test = test 5 } | ElapsedMilliseconds = 13 }
+```
+
 More to follow...
