@@ -440,4 +440,23 @@ using (var activity = Log.Enter(() => new { test }, requireConfirm: true))
 //{ Stop: Subject = { test = test 5 } | ElapsedMilliseconds = 13 }
 ```
 
-More to follow...
+## Aggregating confirmations
+You can use confirm to aggregate details.
+
+```csharp
+// this time we won't limit the output
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+using (var activity = Log.Enter(() => { }))
+// { Start: CallingType = ItsLogDemo | CallingMethod = TrackingCheckpointsWithConfirm | TimeStamp = 2015-07-14 15:11:35Z | Params = {  } }
+{
+    activity.Confirm(() => "Getting started");
+    for (var i = 0; i < 10; i++)
+    {
+        activity.Confirm(() => new { processed = i });
+    }
+
+    activity.Confirm(() => "Finished");
+}
+// { Stop: CallingType = ItsLogDemo | CallingMethod = TrackingCheckpointsWithConfirm | ElapsedMilliseconds = 4 | TimeStamp = 2015-07-14 15:11:35Z | Params = { { Confirmed = { Getting started, { processed = 10 }, Finished } } } }
+
