@@ -602,4 +602,72 @@ using (log.Enter(() => new { Test = "Yeah!" }))
 // { Stop: CallingType = ItsLogDemo | CallingMethod = UsingWithParams | ElapsedMilliseconds = 2 | Subject = { Test = Yeah! } | TimeStamp = 2015-07-14 16:05:37Z | Params = { { SimpleType: Name = Hello } } }
 ```
 
-SimpleType and its data are added to all log statements
+SimpleType and its data are added to all log statements issued from the log instance.
+
+## Using .With()
+
+In this example, we'll use the SimpleType class again, but this time we'll use With instead of WithParams. With is cool because when you receive the log entry in your EntryPosted event you can detect which 'extension' type was used by the executing code. An example should make it clear.
+
+``` csharp
+Log.EntryPosted += (s, e) =>
+{
+    if (e.LogEntry.HasExtension<SimpleType>())
+    {
+        var simpleType = e.LogEntry.GetExtension<SimpleType>();
+        Console.WriteLine("Metadata: {{ Name: {0} }}", simpleType.Name);
+    }
+
+    Console.WriteLine(e.LogEntry.ToLogString());
+};
+
+var log = Log.With<SimpleType>(simpleType => simpleType.Name = "oh yeah");
+
+using (log.Enter(() => { }))
+// Metadata: { Name: oh yeah }
+// { Start: CallingType = ItsLogDemo | CallingMethod = UsingJustWith | TimeStamp = 2015-07-14 21:43:54Z | Params = {  } }
+{
+    // do something
+    log.Write("Hello world");
+    // Metadata: { Name: oh yeah }
+    // { Information: CallingType = [null] | CallingMethod =  | Message = Hello world | Subject = Hello world | TimeStamp = 2015-07-14 21:43:54Z | Params = {  } }
+
+}
+// Metadata: { Name: oh yeah }
+// { Stop: CallingType = ItsLogDemo | CallingMethod = UsingJustWith | ElapsedMilliseconds = 4 | TimeStamp = 2015-07-14 21:43:54Z | Params = {  } }
+```
+
+Here's another naive example of using With to give you better idea of how it could be used.
+
+``` csharp
+class MyPerformanceCounter
+{
+    public string Name { get; set; }
+
+    public void Write(long milliseconds)
+    {
+        Console.WriteLine("Performance counter {0} recorded {1}ms", this.Name, milliseconds);
+    }
+}
+
+Log.EntryPosted += (s, e) =>
+{
+    // only output extra detail when exiting (Stopping) an Enter block
+    if (e.LogEntry.EventType == TraceEventType.Stop &&
+        e.LogEntry.HasExtension<MyPerformanceCounter>())
+    {
+        e.LogEntry.GetExtension<MyPerformanceCounter>().Write(e.LogEntry.ElapsedMilliseconds.Value);
+    }
+
+    Console.WriteLine(e.LogEntry.ToLogString());
+};
+
+using (Log.With<MyPerformanceCounter>(counter => counter.Name = "MyCounter").Enter(() => { }))
+// { Start: CallingType = ItsLogDemo | CallingMethod = MoreUsingWith | TimeStamp = 2015-07-14 21:49:42Z | Params = {  } }
+{
+    var randomSleepTime = new Random().Next(10, 300);
+    Thread.Sleep(randomSleepTime);
+}
+// Performance counter MyCounter recorded 169ms
+// { Stop: CallingType = ItsLogDemo | CallingMethod = MoreUsingWith | ElapsedMilliseconds = 169 | TimeStamp = 2015-07-14 21:49:42Z | Params = {  } }
+
+```
