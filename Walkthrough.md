@@ -527,8 +527,11 @@ Notice above how the first message automatically was marked as a Warning and the
 7. Stop - When the Log.Enter return value is disposed of
 8. Suspend, Resume, Transfer - In async/threading code
 
-## Adding data to exceptions - exception.WithData()
+## Can I add context to exceptions?
 
+You bet, using:
+
+### exception.WithData()
 This example should be pretty easy to follow:
 
 ```csharp
@@ -557,3 +560,46 @@ catch (Exception ex)
 
 We could have just pass someContext to WithData if we wanted, it will accept any type. Passing a known type allows log policies to more easily figure out what it can do with messages.
 
+
+## Can I give additional context with regular logging?
+
+Yup... try:
+
+### Log.WithParams()
+
+This example shows you how:
+
+```csharp
+// let's create a simple type that will hold some context
+class SimpleType
+{
+    // add any context data you want on this type
+    public string Name { get; set; }
+}
+
+// somewhere else...
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+// and in the code...
+var o = new SimpleType
+{
+    Name = "Hello"
+};
+
+// you can pass any type you want, but you have to give WithParams<T> the
+// type or give it something an object it can use to infer the type
+var log = Log.WithParams(() => o);
+
+// now anytime we use log we'll get the extra context
+
+log.Write("Now what?");
+//{ Information: CallingType = ItsLogDemo | CallingMethod = UsingWithParams | Message = Now what? | Subject = Now what? | TimeStamp = 2015-07-14 16:05:37Z | Params = { { SimpleType: Name = Hello } } }
+
+using (log.Enter(() => new { Test = "Yeah!" }))
+// { Start: CallingType = ItsLogDemo | CallingMethod = UsingWithParams | Subject = { Test = Yeah! } | TimeStamp = 2015-07-14 16:05:37Z | Params = { { SimpleType: Name = Hello } } }
+{
+}
+// { Stop: CallingType = ItsLogDemo | CallingMethod = UsingWithParams | ElapsedMilliseconds = 2 | Subject = { Test = Yeah! } | TimeStamp = 2015-07-14 16:05:37Z | Params = { { SimpleType: Name = Hello } } }
+```
+
+SimpleType and its data are added to all log statements
