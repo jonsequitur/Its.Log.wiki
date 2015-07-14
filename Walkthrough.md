@@ -636,7 +636,7 @@ using (log.Enter(() => { }))
 // { Stop: CallingType = ItsLogDemo | CallingMethod = UsingJustWith | ElapsedMilliseconds = 4 | TimeStamp = 2015-07-14 21:43:54Z | Params = {  } }
 ```
 
-Here's another naive example of using With to give you better idea of how it could be used.
+Here's another naive example of using .With() to give you better idea of how it could be used.
 
 ``` csharp
 class MyPerformanceCounter
@@ -670,4 +670,140 @@ using (Log.With<MyPerformanceCounter>(counter => counter.Name = "MyCounter").Ent
 // Performance counter MyCounter recorded 169ms
 // { Stop: CallingType = ItsLogDemo | CallingMethod = MoreUsingWith | ElapsedMilliseconds = 169 | TimeStamp = 2015-07-14 21:49:42Z | Params = {  } }
 
+```
+
+## Reactive logging
+
+Okay... now that you've got the basics let's try our hand at integrating Its.Log with the Microsoft's Reactive framework Rx. Add a using System.Reactive.Linq to your code for these examples. Reactive is quite powerful and many examples are possible here so we'll just give you a few to whet your taste-buds. Take a look at Rx to get a better idea of what's possible at https://github.com/Reactive-Extensions/Rx.NET and https://msdn.microsoft.com/en-us/data/gg577609.aspx 
+
+### Separate your log policy handlers based on type
+
+This is a completely different way to think about your log policies. You can do this in addition to or instead of the approaches laid out earlier. Log.Events() is of type IObservable<LogEntry> so you can quickly peek into the log stream and react appropriately
+
+```csharp
+// log policy for exceptions
+using (Log.Events()
+    .Select(e => e.Subject as Exception)
+    .Where(ex => ex != null)
+    .Subscribe(ex => Console.WriteLine(ex.StackTrace)))
+// log policy for strings
+using (Log.Events()
+    .Select(e => e.Subject as string)
+    .Where(s => !string.IsNullOrWhiteSpace(s))
+    .Subscribe(s => Console.WriteLine(s)))
+{
+    try
+    {
+        throw new Exception("Test");
+    }
+    catch (Exception ex)
+    {
+        Log.Write(() => ex);
+        //   at Playground.ItsLogDemo.ReactiveLogging() in c:\Source\Playground\ItsLog\ItsLogDemo.cs:line 386
+    }
+    Log.Write(() => "Hello world");
+    // Hello world
+}
+// both policies get disposed of here
+```
+
+The using (Log.Events()... ) statements would normally run as part of app startup (like in Application_Start in Global.asax.cs of an asp.net app) and the references created would be disposed of when the app terminates (such as in Application_End() of Global.asax.cs of an asp.net app).
+
+### Throttling events
+
+In this example, we use Its.Log and Rx to throttle all the events down to one every second.
+
+```csharp
+using (Log.Events()
+    .Sample(TimeSpan.FromSeconds(1))
+    .Subscribe(e => Console.WriteLine(e.Subject.ToLogString())))
+{
+    foreach (var i in Enumerable.Range(1, 2000000))
+    {
+        Log.Write(() => i);
+    }
+
+    Thread.Sleep(TimeSpan.FromSeconds(1.1));
+
+    Log.Write(() => "one more");
+
+    Thread.Sleep(TimeSpan.FromSeconds(1.1));
+}
+
+// Output (1 line per second)
+// 1093053
+// 2000000
+// one more
+```
+
+### Log event counts
+
+```csharp
+// generate a bunch of exceptions
+var _404s = Observable.Interval(TimeSpan.FromSeconds(.011))
+    .Select(_ => new HttpException(404, "Not found"))
+    .Publish();
+
+// don't clog the logs with 404s, just log a count
+var countOf404s = Log.Events()
+    .Where(e => e.SubjectIs<HttpException>())
+    .Where(e => e.GetSubject<HttpException>().GetHttpCode() == 404)
+    .Buffer(TimeSpan.FromSeconds(1))
+    .Select(es => es.Count());
+
+using (_404s.Connect())
+using (_404s.Subscribe(Log.Write))
+using (countOf404s.Subscribe(count => Console.WriteLine("Received {0} Not found (404) exceptions", count)))
+{
+    Thread.Sleep(TimeSpan.FromSeconds(10));
+}
+
+// Output (1 line per second)
+// Received 65 Not found (404) exceptions
+// Received 63 Not found (404) exceptions
+// Received 65 Not found (404) exceptions
+// Received 64 Not found (404) exceptions
+// Received 65 Not found (404) exceptions
+// Received 64 Not found (404) exceptions
+// Received 63 Not found (404) exceptions
+// Received 65 Not found (404) exceptions
+// Received 64 Not found (404) exceptions
+```
+
+### Start logging after threshold is reached
+
+```csharp
+var problems = Log.Events().SkipUntil(
+    Log.Events().Where(e => e.Subject is Exception));
+
+using (problems.Subscribe(e => Console.WriteLine(e.ToLogString())))
+{
+    var thread = new Thread(
+        () =>
+        {
+            for (var i = 0; i <= 5000; i++)
+            {
+                // this won't appear in the log until the exceptions start happening:
+                Log.Write(() => "Message " + i);
+
+                if (i > 4995)
+                {
+                    Log.Write(() => new InvalidOperationException());
+                }
+            }
+        });
+    thread.Start();
+    Thread.Sleep(1000);
+    thread.Abort();
+}
+
+// Output:
+// { Information: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | Message = Message 4997 | Subject = Message 4997 | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Error: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | ExceptionId = 8b87631d-2121-441a-a622-74905cc24d57 | Subject = { InvalidOperationException: Message = Operation is not valid due to the current state of the object. | Data = {  } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146233079 } | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Information: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | Message = Message 4998 | Subject = Message 4998 | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Error: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | ExceptionId = 8fea1b8c-05df-4cc1-93e9-e5b8ffc418db | Subject = { InvalidOperationException: Message = Operation is not valid due to the current state of the object. | Data = {  } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146233079 } | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Information: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | Message = Message 4999 | Subject = Message 4999 | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Error: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | ExceptionId = 8174dfec-59dc-459e-b57d-e41ecb9e1cdf | Subject = { InvalidOperationException: Message = Operation is not valid due to the current state of the object. | Data = {  } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146233079 } | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Information: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | Message = Message 5000 | Subject = Message 5000 | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
+// { Error: CallingType = ItsLogDemo | CallingMethod = EnableLoggingOnlyAfterThresholdIsReached | ExceptionId = 7a3a9f1e-ec45-4eb9-8a75-14a823dd9973 | Subject = { InvalidOperationException: Message = Operation is not valid due to the current state of the object. | Data = {  } | InnerException = [null] | TargetSite = [null] | StackTrace = [null] | HelpLink = [null] | Source = [null] | HResult = -2146233079 } | TimeStamp = 2015-07-14 22:22:21Z | Params = {  } }
 ```
