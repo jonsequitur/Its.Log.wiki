@@ -459,4 +459,101 @@ using (var activity = Log.Enter(() => { }))
     activity.Confirm(() => "Finished");
 }
 // { Stop: CallingType = ItsLogDemo | CallingMethod = TrackingCheckpointsWithConfirm | ElapsedMilliseconds = 4 | TimeStamp = 2015-07-14 15:11:35Z | Params = { { Confirmed = { Getting started, { processed = 10 }, Finished } } } }
+```
+
+Notice in the 'Stop' log message 'Confirmed' results are aggregated.
+
+## Handling Exceptions
+
+Its.Log includes some extension methods on Exceptions that allow more robust log reporting. While unrealistic, the following example demonstrates how you can flavor your exceptions when logging.
+
+```csharp
+// provide some custom handling of posted log entries
+Log.EntryPosted += (sender, e) =>
+{
+    var logEntry = e.LogEntry;
+    var exception = logEntry.Subject as Exception;
+
+    // anytime we get an unhandled exception
+    if (exception != null && !exception.HasBeenHandled())
+    {
+        // in a more realistic example this might trigger a red flag in your monitoring dashboard
+        Console.WriteLine("\nUNEXPECTED ERROR: " + logEntry.ToLogString() + "\n");
+    }
+    else
+    {
+        // everything else include handled exceptions
+        Console.WriteLine(logEntry.ToLogString());
+    }
+};
+
+// now the app is running and this try/catch represents some top-most level error handling
+try
+{
+    // lots of code runs here, but somewhere deeper in the call stack we encounter an
+    // exception we know how to handle, but want to flag it in the logs just in case
+    try
+    {
+        throw new InvalidOperationException("Something happened");
+    }
+    catch (InvalidOperationException ex)
+    {
+        // here we indicate the exception has been handled
+        ex.MarkAsHandled();
+        Log.Write(() => ex);
+        // { Warning: CallingType = ItsLogDemo | CallingMethod = MarkExceptionAsHandled | ExceptionId = 1d9c561f-a1ad-4ba1-ab76-82c4ec4555d9 | Subject = { InvalidOperationException: Message = Something happened | Data = { [Handled, True] } | InnerException = [null] | TargetSite = Void MarkExceptionAsHandled() | StackTrace =    at Playground.ItsLogDemo.MarkExceptionAsHandled() in c:\Source\Playground\ItsLog\ItsLogDemo.cs:line 258 | HelpLink = [null] | Source = Playground | HResult = -2146233079 } | TimeStamp = 2015-07-14 15:21:59Z | Params = {  } }
+    }
+
+    // somewhere else the code hits something it doesn't know how to handle
+    // (btw: this should be a type derived Exception)
+    throw new Exception("Something really bad happened!");
+}
+catch (Exception ex)
+{
+    Log.Write(() => ex);
+    // UNEXPECTED ERROR: { Error: CallingType = ItsLogDemo | CallingMethod = MarkExceptionAsHandled | ExceptionId = 4eebfd79-4b5f-4551-8b2e-15a2df72959c | Subject = { Exception: Message = Something really bad happened! | Data = {  } | InnerException = [null] | TargetSite = Void MarkExceptionAsHandled() | StackTrace =    at Playground.ItsLogDemo.MarkExceptionAsHandled() in c:\Source\Playground\ItsLog\ItsLogDemo.cs:line 266 | HelpLink = [null] | Source = Playground | HResult = -2146233088 } | TimeStamp = 2015-07-14 15:21:59Z | Params = {  } }
+}
+```
+
+## Automatic message leveling
+Notice above how the first message automatically was marked as a Warning and the second as an Error. Its.Log includes a set of conventions for how messages will be leveled when logging. These are as follows:
+
+1. Critical - These are exceptions your app should probably crash on if it ever sees it. They are: ThreadAbortException, AccessViolationException, and OutOfMemoryException (except if InsufficentMemoryException - you can potentially try again with this one)
+2. Error - All exceptions that were not marked as handled
+3. Warning - All exceptions that were marked as handled
+4. Information - All Log.Write messages
+5. Verbose - Activity.Trace messages
+6. Start - Log.Enter messages
+7. Stop - When the Log.Enter return value is disposed of
+8. Suspend, Resume, Transfer - In async/threading code
+
+## Adding data to exceptions - exception.WithData()
+
+This example should be pretty easy to follow:
+
+```csharp
+Log.EntryPosted += (sender, e) => Console.WriteLine(e.LogEntry.ToLogString());
+
+var someContext = new
+{
+    data1 = "test",
+    data2 = 55,
+    data3 = DateTime.Now
+};
+
+try
+{
+    throw new Exception("Something bad happened");
+}
+catch (Exception ex)
+{
+    ex.WithData(new { Context = someContext, SomeOtherInfo = "Hello there" });
+    Log.Write(() => ex);
+}
+
+// { Error: CallingType = ItsLogDemo | CallingMethod = AddingDataToExceptions | ExceptionId = 4ec9f058-ae99-49fc-98b1-745bb1987c41 | Subject = { Exception: Message = Something bad happened | Data = { [ItsLog_ExceptionData_, { Context = { data1 = test | data2 = 55 | data3 = 2015-07-14 11:45:30Z } | SomeOtherInfo = Hello there }] } | InnerException = [null] | TargetSite = Void AddingDataToExceptions() | StackTrace =    at Playground.ItsLogDemo.AddingDataToExceptions() in c:\Source\Playground\ItsLog\ItsLogDemo.cs:line 287 | HelpLink = [null] | Source = Playground | HResult = -2146233088 } | TimeStamp = 2015-07-14 15:45:31Z | Params = {  } }
+
+```
+
+We could have just pass someContext to WithData if we wanted, it will accept any type. Passing a known type allows log policies to more easily figure out what it can do with messages.
 
